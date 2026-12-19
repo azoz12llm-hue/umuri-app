@@ -7,22 +7,27 @@ interface BottomTabBarProps {
 }
 
 export function BottomTabBar({ activeTab, onSelect }: BottomTabBarProps) {
-  const handlePress = (id: TabId) => {
+  const handlePointerDown = (id: TabId) => {
     if (id === activeTab) return;
     void haptics.selection();
     onSelect(id);
   };
 
   return (
-    <nav
-      role="tablist"
-      aria-label="التنقل الرئيسي"
-      className="ios-glass fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08]"
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4"
       style={{
-        paddingBottom: 'var(--safe-bottom)',
+        paddingBottom: 'calc(var(--safe-bottom) + 10px)',
       }}
     >
-      <div className="mx-auto grid h-[54px] max-w-lg grid-cols-5 items-center px-1">
+      <nav
+        role="tablist"
+        aria-label="التنقل الرئيسي"
+        className="lux-glass pointer-events-auto grid h-[60px] w-full max-w-md grid-cols-5 items-center rounded-dock border border-white/[0.08] px-1.5"
+        style={{
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07), 0 12px 30px rgba(0,0,0,0.45)',
+        }}
+      >
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = tab.id === activeTab;
@@ -33,19 +38,21 @@ export function BottomTabBar({ activeTab, onSelect }: BottomTabBarProps) {
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => handlePress(tab.id)}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 transition-transform duration-100 active:scale-95 ${
-                isActive ? 'text-ios-accent' : 'text-white/45'
+              onPointerDown={() => handlePointerDown(tab.id)}
+              className={`flex h-12 flex-col items-center justify-center gap-1 rounded-[20px] transition-colors duration-100 active:scale-95 ${
+                isActive
+                  ? 'bg-lux-gold/[0.12] text-lux-gold'
+                  : 'text-white/45'
               }`}
             >
-              <Icon size={22} strokeWidth={isActive ? 2.1 : 1.75} />
-              <span className="text-[10px] font-medium leading-none">
+              <Icon size={20} strokeWidth={1.6} />
+              <span className="text-[10px] font-medium leading-none tracking-tight">
                 {tab.label}
               </span>
             </button>
           );
         })}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }

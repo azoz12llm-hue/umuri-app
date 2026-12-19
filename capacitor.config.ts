@@ -4,13 +4,13 @@ const config: CapacitorConfig = {
   appId: 'com.az.umuri',
   appName: 'أموري',
   webDir: 'dist',
-  backgroundColor: '#000000',
+  backgroundColor: '#070708',
   ios: {
     contentInset: 'never',
     allowsLinkPreview: false,
     scrollEnabled: true,
     preferredContentMode: 'mobile',
-    backgroundColor: '#000000',
+    backgroundColor: '#070708',
   },
   plugins: {
     CapacitorHttp: {
@@ -18,13 +18,13 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchAutoHide: true,
-      launchShowDuration: 400,
+      launchShowDuration: 350,
       backgroundColor: '#000000',
       showSpinner: false,
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#000000',
+      backgroundColor: '#070708',
       overlaysWebView: true,
     },
   },

@@ -1,191 +1,183 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Layers, Smartphone, Vibrate } from 'lucide-react';
 import { TABS, type TabId } from './navigation';
 import { BottomTabBar } from '../design-system/components/BottomTabBar';
 import { NavHeader } from '../design-system/components/NavHeader';
-import { Card } from '../design-system/components/Card';
-import { BottomSheet } from '../design-system/components/BottomSheet';
+import { Toast } from '../design-system/components/Toast';
+import { AppStoreProvider, useAppStore } from '../core/storeContext';
+import { registerDeepLinkListener } from '../core/deepLink';
+import { formatArabicToday } from '../core/formatters';
+import { DashboardModule } from '../modules/dashboard/DashboardModule';
+import { TradingModule } from '../modules/trading/TradingModule';
+import { PrepModule } from '../modules/prep/PrepModule';
+import { FinanceModule } from '../modules/finance/FinanceModule';
+import { QuickExpenseSheet } from '../modules/finance/QuickExpenseSheet';
+import { MoreModule, type MoreSubPage } from '../modules/more/MoreModule';
 import { haptics } from '../core/haptics';
 
-const PHASE0_CHECKS = [
-  { label: 'الهوية التقنية', value: 'com.az.umuri' },
-  { label: 'رابط الاختصارات', value: 'umuri://' },
-  { label: 'الخط المحلي أوفلاين', value: 'IBM Plex Sans Arabic' },
-  { label: 'الوضع الليلي الأصلي', value: 'OLED #000000' },
-];
-
-export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+function TabKeepAlivePane({
+  tabId,
+  active,
+  title,
+  subtitle,
+  showAvatar = false,
+  children,
+}: {
+  tabId: TabId;
+  active: boolean;
+  title: string;
+  subtitle?: string;
+  showAvatar?: boolean;
+  children: React.ReactNode;
+}) {
   const [isScrolled, setIsScrolled] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+  return (
+    <section
+      aria-hidden={!active}
+      data-tab={tabId}
+      className={active ? 'h-full w-full' : 'hidden'}
+    >
+      <div
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop;
+          setIsScrolled(top > 26);
+        }}
+        className="ios-scroll h-full w-full"
+        style={{
+          paddingBottom: 'calc(var(--dock-clearance) + var(--safe-bottom) + 18px)',
+        }}
+      >
+        <div className="mx-auto max-w-lg">
+          <NavHeader
+            title={title}
+            subtitle={subtitle}
+            isScrolled={isScrolled}
+            showAvatar={showAvatar}
+          />
+          <main className="px-4 pt-1">{children}</main>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AppShell() {
+  const { addQuickExpense, showToast, toast } = useAppStore();
+  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [moreSubPage, setMoreSubPage] = useState<MoreSubPage>('hub');
+  const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
+
+  const todayLabel = formatArabicToday();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     void StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
   }, []);
 
+  // Listen to umuri:// deep links (Apple Shortcuts)
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
-    setIsScrolled(false);
-  }, [activeTab]);
+    return registerDeepLinkListener({
+      onExpense: ({ amount, category, note }) => {
+        void haptics.success();
+        addQuickExpense(amount, category, note, 'shortcut');
+        setActiveTab('finance');
+        showToast(`تم تسجيل مصروف عبر الاختصار: ${amount} (${category})`, 'positive');
+      },
+      onNavigate: (tab) => {
+        setActiveTab(tab);
+      },
+    });
+  }, [addQuickExpense, showToast]);
 
-  const handleScroll = () => {
-    const top = scrollRef.current?.scrollTop ?? 0;
-    setIsScrolled(top > 28);
+  const openMoreSub = (sub: Exclude<MoreSubPage, 'hub'>) => {
+    setMoreSubPage(sub);
+    setActiveTab('more');
   };
 
+  const tabMeta = (id: TabId) => TABS.find((t) => t.id === id) ?? TABS[0];
+
   return (
-    <div className="relative h-full w-full bg-black text-white">
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="ios-scroll h-full w-full"
-        style={{
-          paddingBottom: 'calc(var(--tab-bar-height) + var(--safe-bottom) + 24px)',
+    <div className="relative h-full w-full bg-lux-bg text-white">
+      {/* Keep-Alive 0ms Tabs (UITabBarController behavior) */}
+      <TabKeepAlivePane
+        tabId="dashboard"
+        active={activeTab === 'dashboard'}
+        title="أموري"
+        subtitle={todayLabel}
+        showAvatar
+      >
+        <DashboardModule
+          onNavigateTab={setActiveTab}
+          onOpenQuickExpense={() => setQuickExpenseOpen(true)}
+          onOpenMoreSub={openMoreSub}
+        />
+      </TabKeepAlivePane>
+
+      <TabKeepAlivePane
+        tabId="trading"
+        active={activeTab === 'trading'}
+        title={tabMeta('trading').title}
+        subtitle={tabMeta('trading').subtitle}
+      >
+        <TradingModule
+          isActive={activeTab === 'trading'}
+          onOpenSettings={() => openMoreSub('settings')}
+        />
+      </TabKeepAlivePane>
+
+      <TabKeepAlivePane
+        tabId="prep"
+        active={activeTab === 'prep'}
+        title={tabMeta('prep').title}
+        subtitle={tabMeta('prep').subtitle}
+      >
+        <PrepModule />
+      </TabKeepAlivePane>
+
+      <TabKeepAlivePane
+        tabId="finance"
+        active={activeTab === 'finance'}
+        title={tabMeta('finance').title}
+        subtitle={tabMeta('finance').subtitle}
+      >
+        <FinanceModule onOpenQuickExpense={() => setQuickExpenseOpen(true)} />
+      </TabKeepAlivePane>
+
+      <TabKeepAlivePane
+        tabId="more"
+        active={activeTab === 'more'}
+        title={tabMeta('more').title}
+        subtitle={tabMeta('more').subtitle}
+      >
+        <MoreModule subPage={moreSubPage} onChangeSubPage={setMoreSubPage} />
+      </TabKeepAlivePane>
+
+      <BottomTabBar
+        activeTab={activeTab}
+        onSelect={(tab) => {
+          if (tab === 'more' && activeTab === 'more') {
+            setMoreSubPage('hub');
+          }
+          setActiveTab(tab);
         }}
-      >
-        <div className="mx-auto max-w-lg">
-          <NavHeader
-            title={currentTab.title}
-            subtitle={currentTab.subtitle}
-            isScrolled={isScrolled}
-          />
+      />
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.main
-              key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-3.5 px-4 pt-2"
-            >
-              {activeTab === 'dashboard' ? (
-                <>
-                  <Card className="p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ios-positive/15 text-ios-positive">
-                          <CheckCircle2 size={19} strokeWidth={2} />
-                        </div>
-                        <div>
-                          <p className="text-[15px] font-semibold text-white">
-                            المرحلة 0 جاهزة للاختبار
-                          </p>
-                          <p className="text-[12px] text-white/55">
-                            هيكل iOS الأصلي وخط البناء يعملان بنجاح
-                          </p>
-                        </div>
-                      </div>
-                      <span className="tabular rounded-full bg-ios-elevated px-2.5 py-1 text-[11px] font-medium text-white/75">
-                        v0.1.0
-                      </span>
-                    </div>
+      <QuickExpenseSheet
+        open={quickExpenseOpen}
+        onClose={() => setQuickExpenseOpen(false)}
+      />
 
-                    <div className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.08]">
-                      {PHASE0_CHECKS.map((item) => (
-                        <div
-                          key={item.label}
-                          className="flex items-center justify-between py-2.5 text-[13px]"
-                        >
-                          <span className="text-white/60">{item.label}</span>
-                          <span className="tabular font-medium text-white" dir="ltr">
-                            {item.value}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </Card>
-
-                  <Card className="p-4">
-                    <p className="text-[14px] font-semibold text-white">
-                      اختبار السلاسة والاستجابة اللمسية
-                    </p>
-                    <p className="mt-1 text-[12px] leading-relaxed text-white/55">
-                      جرّب التنقل بين التبويبات السفلية، أو اختبر قائمة السحب السفلية والاهتزاز اللمسي قبل الانتقال للمرحلة 1.
-                    </p>
-
-                    <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void haptics.medium();
-                          setSheetOpen(true);
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-ios-accent px-3.5 py-2.5 text-[13px] font-semibold text-white transition-transform duration-100 active:scale-[0.98]"
-                      >
-                        <Layers size={16} strokeWidth={2} />
-                        <span>قائمة سفلية</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void haptics.success();
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-ios-elevated px-3.5 py-2.5 text-[13px] font-medium text-white transition-transform duration-100 active:scale-[0.98]"
-                      >
-                        <Vibrate size={16} strokeWidth={2} />
-                        <span>اختبار Haptics</span>
-                      </button>
-                    </div>
-                  </Card>
-                </>
-              ) : (
-                <Card className="p-5">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-ios-elevated text-ios-accent">
-                      <currentTab.icon size={20} strokeWidth={1.9} />
-                    </div>
-                    <div>
-                      <p className="text-[15px] font-semibold text-white">
-                        {currentTab.title}
-                      </p>
-                      <p className="text-[12px] text-white/55">
-                        {currentTab.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="mt-3.5 border-t border-white/[0.08] pt-3.5 text-[13px] leading-relaxed text-white/60">
-                    هذه الوحدة مهيأة ومعزولة ضمن المعمارية، وسيتم بناؤها بالكامل في المراحل القادمة بعد تأكيد جودة البناء والأيقونة على جهازك.
-                  </p>
-                </Card>
-              )}
-            </motion.main>
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <BottomTabBar activeTab={activeTab} onSelect={setActiveTab} />
-
-      <BottomSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title="معاينة قائمة iOS السفلية"
-      >
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 rounded-xl bg-ios-elevated p-3.5">
-            <Smartphone size={20} className="shrink-0 text-ios-accent" strokeWidth={1.9} />
-            <p className="text-[13px] leading-relaxed text-white/80">
-              اسحب القائمة للأسفل لإغلاقها بفيزياء Spring الطبيعية، بدون أي نوافذ ويب منبثقة.
-            </p>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-white/[0.08] px-3.5 py-3 text-[13px]">
-            <span className="text-white/60">الأرقام المتوازنة (tabular-nums)</span>
-            <span className="tabular font-semibold text-ios-positive" dir="ltr">
-              +1,240.50 SAR
-            </span>
-          </div>
-        </div>
-      </BottomSheet>
+      <Toast message={toast.message} tone={toast.tone} />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AppStoreProvider>
+      <AppShell />
+    </AppStoreProvider>
   );
 }
